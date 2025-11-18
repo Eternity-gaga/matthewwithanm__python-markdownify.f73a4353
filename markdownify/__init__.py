@@ -34,10 +34,14 @@ def chomp(text):
     This function is used to prevent conversions like
         <b> foo</b> => ** foo**
     """
-    prefix = ' ' if text and text[0] == ' ' else ''
-    suffix = ' ' if text and text[-1] == ' ' else ''
-    text = text.strip()
-    return (prefix, suffix, text)
+    if not text:
+        return ('', '', '')
+    
+    stripped = text.strip()
+    prefix = ' ' if text.startswith(' ') and stripped else ''
+    suffix = ' ' if text.endswith(' ') and stripped else ''
+    
+    return (prefix, suffix, stripped)
 
 
 def abstract_inline_conversion(markup_fn):
@@ -222,15 +226,19 @@ class MarkdownConverter(object):
         raise AttributeError(attr)
 
     def should_convert_tag(self, tag):
-        tag = tag.lower()
-        strip = self.options['strip']
-        convert = self.options['convert']
-        if strip is not None:
-            return tag not in strip
-        elif convert is not None:
-            return tag in convert
-        else:
-            return True
+        """Determine whether a given HTML tag should be converted to Markdown.
+    
+        Args:
+            tag: The HTML tag name to check
+        
+        Returns:
+            bool: True if the tag should be converted, False otherwise
+        """
+        if self.options['strip'] is not None:
+            return tag not in self.options['strip']
+        if self.options['convert'] is not None:
+            return tag in self.options['convert']
+        return True
 
     def escape(self, text):
         if not text:
@@ -468,6 +476,12 @@ class MarkdownConverter(object):
         return text + '\n\n'
 
     def convert_figcaption(self, el, text, convert_as_inline):
+        """Convert figcaption element to markdown"""
+        text = text.strip()
+        if not text:
+            return ''
+        if convert_as_inline:
+            return ' ' + text + ' '
         return '\n\n' + text + '\n\n'
 
     def convert_td(self, el, text, convert_as_inline):
