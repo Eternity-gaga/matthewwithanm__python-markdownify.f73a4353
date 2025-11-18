@@ -404,6 +404,7 @@ class MarkdownConverter(object):
 
         # indent content lines by bullet width
         def _indent_for_li(match):
+            """Indent content lines in a list item by the bullet width"""
             line_content = match.group(1)
             return bullet_indent + line_content if line_content else ''
         text = line_with_content_re.sub(_indent_for_li, text)
