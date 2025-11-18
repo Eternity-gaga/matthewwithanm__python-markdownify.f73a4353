@@ -81,7 +81,14 @@ def should_remove_whitespace_inside(el):
 
 def should_remove_whitespace_outside(el):
     """Return to remove whitespace immediately outside a block-level element."""
-    return should_remove_whitespace_inside(el) or (el and el.name == 'pre')
+    if not el or not el.name:
+        return False
+    return el.name in ('p', 'blockquote',
+                      'ol', 'ul', 'li',
+                      'table', 'thead', 'tbody', 'tfoot',
+                      'tr', 'td', 'th',
+                      'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+                      'pre', 'hr', 'br')
 
 
 class MarkdownConverter(object):
