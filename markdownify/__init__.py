@@ -34,10 +34,14 @@ def chomp(text):
     This function is used to prevent conversions like
         <b> foo</b> => ** foo**
     """
-    prefix = ' ' if text and text[0] == ' ' else ''
-    suffix = ' ' if text and text[-1] == ' ' else ''
-    text = text.strip()
-    return (prefix, suffix, text)
+    if not text:
+        return ('', '', '')
+    
+    stripped = text.strip()
+    prefix = ' ' if text.startswith(' ') and stripped else ''
+    suffix = ' ' if text.endswith(' ') and stripped else ''
+    
+    return (prefix, suffix, stripped)
 
 
 def abstract_inline_conversion(markup_fn):
@@ -222,15 +226,19 @@ class MarkdownConverter(object):
         raise AttributeError(attr)
 
     def should_convert_tag(self, tag):
-        tag = tag.lower()
-        strip = self.options['strip']
-        convert = self.options['convert']
-        if strip is not None:
-            return tag not in strip
-        elif convert is not None:
-            return tag in convert
-        else:
-            return True
+        """Determine whether a given HTML tag should be converted to Markdown.
+    
+        Args:
+            tag: The HTML tag name to check
+        
+        Returns:
+            bool: True if the tag should be converted, False otherwise
+        """
+        if self.options['strip'] is not None:
+            return tag not in self.options['strip']
+        if self.options['convert'] is not None:
+            return tag in self.options['convert']
+        return True
 
     def escape(self, text):
         if not text:
@@ -283,20 +291,21 @@ class MarkdownConverter(object):
     convert_b = abstract_inline_conversion(lambda self: 2 * self.options['strong_em_symbol'])
 
     def convert_blockquote(self, el, text, convert_as_inline):
-        # handle some early-exit scenarios
-        text = (text or '').strip()
+        """Convert blockquote elements to Markdown format"""
         if convert_as_inline:
-            return ' ' + text + ' '
+            return text
+    
+        text = text.strip()
         if not text:
-            return "\n"
-
-        # indent lines with blockquote marker
-        def _indent_for_blockquote(match):
-            line_content = match.group(1)
-            return '> ' + line_content if line_content else '>'
-        text = line_with_content_re.sub(_indent_for_blockquote, text)
-
-        return '\n' + text + '\n\n'
+            return ''
+    
+        # Prefix each line with '> '
+        lines = text.split('\n')
+        quoted_lines = ['> ' + line for line in lines]
+        quoted_text = '\n'.join(quoted_lines)
+    
+        # Ensure proper spacing around blockquote
+        return '\n\n' + quoted_text + '\n\n'
 
     def convert_br(self, el, text, convert_as_inline):
         if convert_as_inline:
