@@ -321,22 +321,27 @@ class MarkdownConverter(object):
 
     def _convert_hn(self, n, el, text, convert_as_inline):
         """ Method name prefixed with _ to prevent <hn> to call this """
-        if convert_as_inline:
-            return text
-
-        # prevent MemoryErrors in case of very large n
-        n = max(1, min(6, n))
-
-        style = self.options['heading_style'].lower()
+        """TODO: Implement this function"""
         text = text.strip()
-        if style == UNDERLINED and n <= 2:
-            line = '=' if n == 1 else '-'
-            return self.underline(text, line)
-        text = all_whitespace_re.sub(' ', text)
-        hashes = '#' * n
-        if style == ATX_CLOSED:
-            return '\n%s %s %s\n\n' % (hashes, text, hashes)
-        return '\n%s %s\n\n' % (hashes, text)
+        if not text:
+            return ''
+    
+        if convert_as_inline:
+            return ' ' + text + ' '
+    
+        heading_style = self.options['heading_style']
+    
+        if heading_style == UNDERLINED and n <= 2:
+            # Underlined style only works for h1 and h2
+            underline_char = '=' if n == 1 else '-'
+            return '\n\n%s\n%s\n\n' % (text, underline_char * len(text))
+        else:
+            # ATX or ATX_CLOSED style
+            hashes = '#' * n
+            if heading_style == ATX_CLOSED:
+                return '\n\n%s %s %s\n\n' % (hashes, text, hashes)
+            else:
+                return '\n\n%s %s\n\n' % (hashes, text)
 
     def convert_hr(self, el, text, convert_as_inline):
         return '\n\n---\n\n'
