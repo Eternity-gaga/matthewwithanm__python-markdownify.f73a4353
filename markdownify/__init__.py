@@ -119,8 +119,25 @@ class MarkdownConverter(object):
                              ' convert, but not both.')
 
     def convert(self, html):
+        """Convert the given HTML to Markdown.
+
+        Args:
+            html: The HTML string to convert.
+
+        Returns:
+            The converted Markdown string.
+        """
         soup = BeautifulSoup(html, 'html.parser')
-        return self.convert_soup(soup)
+        markdown = self.convert_soup(soup)
+    
+        # Clean up the markdown
+        markdown = all_whitespace_re.sub(' ', markdown)
+        markdown = markdown.strip()
+    
+        # Ensure proper spacing between block elements
+        markdown = newline_whitespace_re.sub('\n\n', markdown)
+    
+        return markdown
 
     def convert_soup(self, soup):
         return self.process_tag(soup, convert_as_inline=False, children_only=True)
