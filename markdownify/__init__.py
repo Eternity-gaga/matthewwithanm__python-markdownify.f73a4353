@@ -261,24 +261,25 @@ class MarkdownConverter(object):
         return '\n\n%s\n%s\n\n' % (text, pad_char * len(text)) if text else ''
 
     def convert_a(self, el, text, convert_as_inline):
-        if el.find_parent(['pre', 'code', 'kbd', 'samp']):
+        """Convert an anchor tag to markdown link syntax"""
+        if convert_as_inline:
             return text
-        prefix, suffix, text = chomp(text)
-        if not text:
+    
+        href = el.get('href', '')
+        title = el.get('title', '')
+    
+        if not text and not href:
             return ''
-        href = el.get('href')
-        title = el.get('title')
-        # For the replacement see #29: text nodes underscores are escaped
-        if (self.options['autolinks']
-                and text.replace(r'\_', '_') == href
-                and not title
-                and not self.options['default_title']):
-            # Shortcut syntax
-            return '<%s>' % href
-        if self.options['default_title'] and not title:
-            title = href
-        title_part = ' "%s"' % title.replace('"', r'\"') if title else ''
-        return '%s[%s](%s%s)%s' % (prefix, text, href, title_part, suffix) if href else text
+    
+        # Escape special characters in text and title
+        text = self.escape(text)
+        title = self.escape(title)
+    
+        if not href:
+            return text
+    
+        title_part = ' "%s"' % title if title else ''
+        return '[%s](%s%s)' % (text, href, title_part)
 
     convert_b = abstract_inline_conversion(lambda self: 2 * self.options['strong_em_symbol'])
 
