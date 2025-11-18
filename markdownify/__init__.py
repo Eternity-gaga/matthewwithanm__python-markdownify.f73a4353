@@ -48,19 +48,21 @@ def abstract_inline_conversion(markup_fn):
     the text if it looks like an HTML tag. markup_fn is necessary to allow for
     references to self.strong_em_symbol etc.
     """
-    def implementation(self, el, text, convert_as_inline):
-        markup_prefix = markup_fn(self)
-        if markup_prefix.startswith('<') and markup_prefix.endswith('>'):
-            markup_suffix = '</' + markup_prefix[1:]
-        else:
-            markup_suffix = markup_prefix
-        if el.find_parent(['pre', 'code', 'kbd', 'samp']):
-            return text
+    def converter(self, el, text, convert_as_inline):
         prefix, suffix, text = chomp(text)
         if not text:
             return ''
-        return '%s%s%s%s%s' % (prefix, markup_prefix, text, markup_suffix, suffix)
-    return implementation
+        
+        markup = markup_fn(self)
+        # If markup looks like an HTML tag, insert '/' in closing tag
+        if markup and markup[0] == '<' and markup[-1] == '>':
+            closing_markup = markup[0] + '/' + markup[1:]
+        else:
+            closing_markup = markup
+            
+        return prefix + markup + text + closing_markup + suffix
+        
+    return converter
 
 
 def _todict(obj):
