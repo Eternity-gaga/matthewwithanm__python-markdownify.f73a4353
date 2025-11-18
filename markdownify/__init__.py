@@ -292,8 +292,11 @@ class MarkdownConverter(object):
 
         # indent lines with blockquote marker
         def _indent_for_blockquote(match):
+            """Add blockquote marker to each line"""
             line_content = match.group(1)
-            return '> ' + line_content if line_content else '>'
+            if line_content:
+                return '> ' + line_content
+            return '>'
         text = line_with_content_re.sub(_indent_for_blockquote, text)
 
         return '\n' + text + '\n\n'
