@@ -123,7 +123,24 @@ class MarkdownConverter(object):
         return self.convert_soup(soup)
 
     def convert_soup(self, soup):
-        return self.process_tag(soup, convert_as_inline=False, children_only=True)
+        """Convert BeautifulSoup object to Markdown"""
+        # Get the main content to convert
+        body = soup.find('body')
+        if body is not None:
+            content = body
+        else:
+            content = soup
+    
+        # Process the content recursively
+        text = self.process_tag(content, convert_as_inline=False)
+    
+        # Clean up the result
+        text = text.strip()
+    
+        # Ensure proper spacing between blocks
+        text = re.sub(r'\n{3,}', '\n\n', text)
+    
+        return text
 
     def process_tag(self, node, convert_as_inline, children_only=False):
         text = ''
