@@ -414,26 +414,13 @@ class MarkdownConverter(object):
         return '%s\n' % text
 
     def convert_p(self, el, text, convert_as_inline):
+        """Convert a paragraph tag to markdown."""
+        text = (text or '').strip()
         if convert_as_inline:
-            return ' ' + text.strip() + ' '
-        if self.options['wrap']:
-            # Preserve newlines (and preceding whitespace) resulting
-            # from <br> tags.  Newlines in the input have already been
-            # replaced by spaces.
-            if self.options['wrap_width'] is not None:
-                lines = text.split('\n')
-                new_lines = []
-                for line in lines:
-                    line = line.lstrip()
-                    line_no_trailing = line.rstrip()
-                    trailing = line[len(line_no_trailing):]
-                    line = fill(line,
-                                width=self.options['wrap_width'],
-                                break_long_words=False,
-                                break_on_hyphens=False)
-                    new_lines.append(line + trailing)
-                text = '\n'.join(new_lines)
-        return '\n\n%s\n\n' % text if text else ''
+            return ' ' + text + ' ' if text else ''
+        if not text:
+            return '\n'
+        return '\n\n' + text + '\n\n'
 
     def convert_pre(self, el, text, convert_as_inline):
         if not text:
