@@ -64,7 +64,13 @@ def abstract_inline_conversion(markup_fn):
 
 
 def _todict(obj):
-    return dict((k, getattr(obj, k)) for k in dir(obj) if not k.startswith('_'))
+    """Convert an object's attributes to a dictionary, excluding callables and special attributes"""
+    if obj is None:
+        return {}
+    if isinstance(obj, dict):
+        return obj.copy()
+    return {key: value for key, value in vars(obj).items() 
+            if not key.startswith('__') and not callable(value)}
 
 
 def should_remove_whitespace_inside(el):
