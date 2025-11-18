@@ -462,7 +462,18 @@ class MarkdownConverter(object):
     convert_sup = abstract_inline_conversion(lambda self: self.options['sup_symbol'])
 
     def convert_table(self, el, text, convert_as_inline):
-        return '\n\n' + text + '\n'
+        """Convert HTML table to Markdown format"""
+        if convert_as_inline:
+            return ""
+    
+        # Process all rows which will handle headers and borders
+        rows = []
+        for child in el.children:
+            if child.name == 'tr':
+                rows.append(self.convert_tr(child, "", False))
+    
+        # Join rows with newlines and add spacing
+        return '\n' + '\n'.join(rows) + '\n\n'
 
     def convert_caption(self, el, text, convert_as_inline):
         return text + '\n\n'
