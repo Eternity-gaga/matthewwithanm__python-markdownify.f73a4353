@@ -257,8 +257,9 @@ class MarkdownConverter(object):
         return text
 
     def underline(self, text, pad_char):
-        text = (text or '').rstrip()
-        return '\n\n%s\n%s\n\n' % (text, pad_char * len(text)) if text else ''
+        """TODO: Implement this function"""
+        underline_line = pad_char * len(text)
+        return '\n%s\n%s\n\n' % (text, underline_line)
 
     def convert_a(self, el, text, convert_as_inline):
         if el.find_parent(['pre', 'code', 'kbd', 'samp']):
