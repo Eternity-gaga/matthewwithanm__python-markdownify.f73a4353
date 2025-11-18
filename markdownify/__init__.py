@@ -468,6 +468,12 @@ class MarkdownConverter(object):
         return text + '\n\n'
 
     def convert_figcaption(self, el, text, convert_as_inline):
+        """Convert figcaption element to markdown"""
+        text = text.strip()
+        if not text:
+            return ''
+        if convert_as_inline:
+            return ' ' + text + ' '
         return '\n\n' + text + '\n\n'
 
     def convert_td(self, el, text, convert_as_inline):
