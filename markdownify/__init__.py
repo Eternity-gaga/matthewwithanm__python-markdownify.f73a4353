@@ -283,20 +283,21 @@ class MarkdownConverter(object):
     convert_b = abstract_inline_conversion(lambda self: 2 * self.options['strong_em_symbol'])
 
     def convert_blockquote(self, el, text, convert_as_inline):
-        # handle some early-exit scenarios
-        text = (text or '').strip()
+        """Convert blockquote elements to Markdown format"""
         if convert_as_inline:
-            return ' ' + text + ' '
+            return text
+    
+        text = text.strip()
         if not text:
-            return "\n"
-
-        # indent lines with blockquote marker
-        def _indent_for_blockquote(match):
-            line_content = match.group(1)
-            return '> ' + line_content if line_content else '>'
-        text = line_with_content_re.sub(_indent_for_blockquote, text)
-
-        return '\n' + text + '\n\n'
+            return ''
+    
+        # Prefix each line with '> '
+        lines = text.split('\n')
+        quoted_lines = ['> ' + line for line in lines]
+        quoted_text = '\n'.join(quoted_lines)
+    
+        # Ensure proper spacing around blockquote
+        return '\n\n' + quoted_text + '\n\n'
 
     def convert_br(self, el, text, convert_as_inline):
         if convert_as_inline:
@@ -377,41 +378,38 @@ class MarkdownConverter(object):
     convert_ol = convert_list
 
     def convert_li(self, el, text, convert_as_inline):
-        # handle some early-exit scenarios
-        text = (text or '').strip()
-        if not text:
-            return "\n"
-
-        # determine list item bullet character to use
+        """Convert an HTML list item to Markdown format"""
+        if convert_as_inline:
+            return text
+    
         parent = el.parent
-        if parent is not None and parent.name == 'ol':
-            if parent.get("start") and str(parent.get("start")).isnumeric():
-                start = int(parent.get("start"))
-            else:
-                start = 1
-            bullet = '%s.' % (start + parent.index(el))
+        if parent.name == 'ol':
+            # Calculate position in ordered list
+            index = 1
+            for sibling in parent.children:
+                if sibling == el:
+                    break
+                if sibling.name == 'li':
+                    index += 1
+            prefix = ' ' * (len(str(index)) + 2)  # Proper indentation for wrapped lines
+            bullet = f'{index}. '
         else:
-            depth = -1
-            while el:
-                if el.name == 'ul':
-                    depth += 1
-                el = el.parent
+            # Default to unordered list bullet
             bullets = self.options['bullets']
-            bullet = bullets[depth % len(bullets)]
-        bullet = bullet + ' '
-        bullet_width = len(bullet)
-        bullet_indent = ' ' * bullet_width
-
-        # indent content lines by bullet width
-        def _indent_for_li(match):
-            line_content = match.group(1)
-            return bullet_indent + line_content if line_content else ''
-        text = line_with_content_re.sub(_indent_for_li, text)
-
-        # insert bullet into first-line indent whitespace
-        text = bullet + text[bullet_width:]
-
-        return '%s\n' % text
+            bullet = bullets[0] + ' '
+            prefix = '  '  # Two spaces for unordered list indentation
+    
+        # Process the text content
+        text = text.strip()
+        if not text:
+            return ''
+    
+        # Handle multi-line content with proper indentation
+        lines = text.split('\n')
+        if len(lines) > 1:
+            text = lines[0] + '\n' + '\n'.join([prefix + line for line in lines[1:]])
+    
+        return bullet + text + '\n'
 
     def convert_p(self, el, text, convert_as_inline):
         if convert_as_inline:
