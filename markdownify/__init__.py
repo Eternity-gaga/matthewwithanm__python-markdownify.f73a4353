@@ -213,6 +213,9 @@ class MarkdownConverter(object):
             n = int(m.group(1))
 
             def convert_tag(el, text, convert_as_inline):
+                """Convert heading tags (h1-h6) to Markdown format"""
+                # Get the heading level from the function name (set via convert_heading_re)
+                n = int(convert_heading_re.match(convert_tag.__name__).group(1))
                 return self._convert_hn(n, el, text, convert_as_inline)
 
             convert_tag.__name__ = 'convert_h%s' % n
