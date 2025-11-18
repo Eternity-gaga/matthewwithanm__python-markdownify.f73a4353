@@ -34,10 +34,14 @@ def chomp(text):
     This function is used to prevent conversions like
         <b> foo</b> => ** foo**
     """
-    prefix = ' ' if text and text[0] == ' ' else ''
-    suffix = ' ' if text and text[-1] == ' ' else ''
-    text = text.strip()
-    return (prefix, suffix, text)
+    if not text:
+        return ('', '', '')
+    
+    stripped = text.strip()
+    prefix = ' ' if text.startswith(' ') and stripped else ''
+    suffix = ' ' if text.endswith(' ') and stripped else ''
+    
+    return (prefix, suffix, stripped)
 
 
 def abstract_inline_conversion(markup_fn):
@@ -126,56 +130,44 @@ class MarkdownConverter(object):
         return self.process_tag(soup, convert_as_inline=False, children_only=True)
 
     def process_tag(self, node, convert_as_inline, children_only=False):
-        text = ''
+        """Process an HTML node and its children into Markdown text"""
+        if isinstance(node, Comment) or isinstance(node, Doctype):
+            return ''
 
-        # markdown headings or cells can't include
-        # block elements (elements w/newlines)
-        isHeading = html_heading_re.match(node.name) is not None
-        isCell = node.name in ['td', 'th']
-        convert_children_as_inline = convert_as_inline
+        if isinstance(node, NavigableString):
+            return self.process_text(node)
 
-        if not children_only and (isHeading or isCell):
-            convert_children_as_inline = True
+        # Only process tags that are in the convert list or not in the strip list
+        if not self.should_convert_tag(node.name):
+            return ''
 
-        # Remove whitespace-only textnodes just before, after or
-        # inside block-level elements.
-        should_remove_inside = should_remove_whitespace_inside(node)
-        for el in node.children:
-            # Only extract (remove) whitespace-only text node if any of the
-            # conditions is true:
-            # - el is the first element in its parent (block-level)
-            # - el is the last element in its parent (block-level)
-            # - el is adjacent to a block-level node
-            can_extract = (should_remove_inside and (not el.previous_sibling
-                                                     or not el.next_sibling)
-                           or should_remove_whitespace_outside(el.previous_sibling)
-                           or should_remove_whitespace_outside(el.next_sibling))
-            if (isinstance(el, NavigableString)
-                    and six.text_type(el).strip() == ''
-                    and can_extract):
-                el.extract()
+        if children_only:
+            return self._process_children(node, convert_as_inline)
 
-        # Convert the children first
-        for el in node.children:
-            if isinstance(el, Comment) or isinstance(el, Doctype):
-                continue
-            elif isinstance(el, NavigableString):
-                text += self.process_text(el)
-            else:
-                text_strip = text.rstrip('\n')
-                newlines_left = len(text) - len(text_strip)
-                next_text = self.process_tag(el, convert_children_as_inline)
-                next_text_strip = next_text.lstrip('\n')
-                newlines_right = len(next_text) - len(next_text_strip)
-                newlines = '\n' * max(newlines_left, newlines_right)
-                text = text_strip + newlines + next_text_strip
+        # Find the appropriate conversion method
+        convert_fn = getattr(self, 'convert_%s' % node.name, None)
+        if not convert_fn:
+            if node.name in ['div', 'span']:
+                return self._process_children(node, convert_as_inline)
+            return ''
 
-        if not children_only:
-            convert_fn = getattr(self, 'convert_%s' % node.name, None)
-            if convert_fn and self.should_convert_tag(node.name):
-                text = convert_fn(node, text, convert_as_inline)
+        # Process children first
+        text = self._process_children(node, convert_as_inline)
 
-        return text
+        # Apply the conversion
+        result = convert_fn(node, text, convert_as_inline)
+
+        # Handle inline conversion
+        if convert_as_inline:
+            return result.strip()
+        return result
+
+    def _process_children(self, node, convert_as_inline):
+        """Process all child nodes of the given node"""
+        return ''.join(
+            self.process_tag(child, convert_as_inline)
+            for child in node.children
+        )
 
     def process_text(self, el):
         text = six.text_type(el) or ''
@@ -222,15 +214,19 @@ class MarkdownConverter(object):
         raise AttributeError(attr)
 
     def should_convert_tag(self, tag):
-        tag = tag.lower()
-        strip = self.options['strip']
-        convert = self.options['convert']
-        if strip is not None:
-            return tag not in strip
-        elif convert is not None:
-            return tag in convert
-        else:
-            return True
+        """Determine whether a given HTML tag should be converted to Markdown.
+    
+        Args:
+            tag: The HTML tag name to check
+        
+        Returns:
+            bool: True if the tag should be converted, False otherwise
+        """
+        if self.options['strip'] is not None:
+            return tag not in self.options['strip']
+        if self.options['convert'] is not None:
+            return tag in self.options['convert']
+        return True
 
     def escape(self, text):
         if not text:
@@ -377,41 +373,38 @@ class MarkdownConverter(object):
     convert_ol = convert_list
 
     def convert_li(self, el, text, convert_as_inline):
-        # handle some early-exit scenarios
-        text = (text or '').strip()
-        if not text:
-            return "\n"
-
-        # determine list item bullet character to use
+        """Convert an HTML list item to Markdown format"""
+        if convert_as_inline:
+            return text
+    
         parent = el.parent
-        if parent is not None and parent.name == 'ol':
-            if parent.get("start") and str(parent.get("start")).isnumeric():
-                start = int(parent.get("start"))
-            else:
-                start = 1
-            bullet = '%s.' % (start + parent.index(el))
+        if parent.name == 'ol':
+            # Calculate position in ordered list
+            index = 1
+            for sibling in parent.children:
+                if sibling == el:
+                    break
+                if sibling.name == 'li':
+                    index += 1
+            prefix = ' ' * (len(str(index)) + 2)  # Proper indentation for wrapped lines
+            bullet = f'{index}. '
         else:
-            depth = -1
-            while el:
-                if el.name == 'ul':
-                    depth += 1
-                el = el.parent
+            # Default to unordered list bullet
             bullets = self.options['bullets']
-            bullet = bullets[depth % len(bullets)]
-        bullet = bullet + ' '
-        bullet_width = len(bullet)
-        bullet_indent = ' ' * bullet_width
-
-        # indent content lines by bullet width
-        def _indent_for_li(match):
-            line_content = match.group(1)
-            return bullet_indent + line_content if line_content else ''
-        text = line_with_content_re.sub(_indent_for_li, text)
-
-        # insert bullet into first-line indent whitespace
-        text = bullet + text[bullet_width:]
-
-        return '%s\n' % text
+            bullet = bullets[0] + ' '
+            prefix = '  '  # Two spaces for unordered list indentation
+    
+        # Process the text content
+        text = text.strip()
+        if not text:
+            return ''
+    
+        # Handle multi-line content with proper indentation
+        lines = text.split('\n')
+        if len(lines) > 1:
+            text = lines[0] + '\n' + '\n'.join([prefix + line for line in lines[1:]])
+    
+        return bullet + text + '\n'
 
     def convert_p(self, el, text, convert_as_inline):
         if convert_as_inline:
@@ -483,34 +476,18 @@ class MarkdownConverter(object):
         return ' ' + text.strip().replace("\n", " ") + ' |' * colspan
 
     def convert_tr(self, el, text, convert_as_inline):
-        cells = el.find_all(['td', 'th'])
-        is_headrow = (
-            all([cell.name == 'th' for cell in cells])
-            or (not el.previous_sibling and not el.parent.name == 'tbody')
-            or (not el.previous_sibling and el.parent.name == 'tbody' and len(el.parent.parent.find_all(['thead'])) < 1)
-        )
-        overline = ''
-        underline = ''
-        if is_headrow and not el.previous_sibling:
-            # first row and is headline: print headline underline
-            full_colspan = 0
-            for cell in cells:
-                if 'colspan' in cell.attrs and cell['colspan'].isdigit():
-                    full_colspan += int(cell["colspan"])
-                else:
-                    full_colspan += 1
-            underline += '| ' + ' | '.join(['---'] * full_colspan) + ' |' + '\n'
-        elif (not el.previous_sibling
-              and (el.parent.name == 'table'
-                   or (el.parent.name == 'tbody'
-                       and not el.parent.previous_sibling))):
-            # first row, not headline, and:
-            # - the parent is table or
-            # - the parent is tbody at the beginning of a table.
-            # print empty headline above this row
-            overline += '| ' + ' | '.join([''] * len(cells)) + ' |' + '\n'
-            overline += '| ' + ' | '.join(['---'] * len(cells)) + ' |' + '\n'
-        return overline + '|' + text + '\n' + underline
+        """Convert a table row to markdown"""
+        # The text already contains the processed cells with | separators
+        markdown_row = text.rstrip(' |') + '\n'
+    
+        # Check if this is the first row (header row)
+        if el.parent and el.parent.name == 'thead':
+            # Count the number of columns (number of | in the row)
+            num_columns = text.count('|')
+            # Create the separator line
+            separator = '|' + ('---|' * num_columns) + '\n'
+            return markdown_row + separator
+        return markdown_row
 
 
 def markdownify(html, **options):
