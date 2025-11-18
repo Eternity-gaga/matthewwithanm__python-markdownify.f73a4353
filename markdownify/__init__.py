@@ -339,7 +339,10 @@ class MarkdownConverter(object):
         return '\n%s %s\n\n' % (hashes, text)
 
     def convert_hr(self, el, text, convert_as_inline):
-        return '\n\n---\n\n'
+        """Convert an HTML hr tag to Markdown horizontal rule"""
+        if convert_as_inline:
+            return ""
+        return "\n\n----\n\n"
 
     convert_i = convert_em
 
