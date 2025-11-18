@@ -355,23 +355,13 @@ class MarkdownConverter(object):
         return '![%s](%s%s)' % (alt, src, title_part)
 
     def convert_list(self, el, text, convert_as_inline):
-
-        # Converting a list to inline is undefined.
-        # Ignoring convert_to_inline for list.
-
-        nested = False
-        before_paragraph = False
-        if el.next_sibling and el.next_sibling.name not in ['ul', 'ol']:
-            before_paragraph = True
-        while el:
-            if el.name == 'li':
-                nested = True
-                break
-            el = el.parent
-        if nested:
-            # remove trailing newline if nested
-            return '\n' + text.rstrip()
-        return '\n\n' + text + ('\n' if before_paragraph else '')
+        """Convert HTML list (ol/ul) to Markdown format"""
+        if convert_as_inline:
+            return ""
+        text = text.strip()
+        if not text:
+            return ""
+        return "\n" + text + "\n\n"
 
     convert_ul = convert_list
     convert_ol = convert_list
