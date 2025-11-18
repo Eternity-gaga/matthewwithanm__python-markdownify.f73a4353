@@ -123,7 +123,24 @@ class MarkdownConverter(object):
         return self.convert_soup(soup)
 
     def convert_soup(self, soup):
-        return self.process_tag(soup, convert_as_inline=False, children_only=True)
+        """Convert BeautifulSoup object to Markdown"""
+        # Get the main content to convert
+        body = soup.find('body')
+        if body is not None:
+            content = body
+        else:
+            content = soup
+    
+        # Process the content recursively
+        text = self.process_tag(content, convert_as_inline=False)
+    
+        # Clean up the result
+        text = text.strip()
+    
+        # Ensure proper spacing between blocks
+        text = re.sub(r'\n{3,}', '\n\n', text)
+    
+        return text
 
     def process_tag(self, node, convert_as_inline, children_only=False):
         text = ''
@@ -377,41 +394,38 @@ class MarkdownConverter(object):
     convert_ol = convert_list
 
     def convert_li(self, el, text, convert_as_inline):
-        # handle some early-exit scenarios
-        text = (text or '').strip()
-        if not text:
-            return "\n"
-
-        # determine list item bullet character to use
+        """Convert an HTML list item to Markdown format"""
+        if convert_as_inline:
+            return text
+    
         parent = el.parent
-        if parent is not None and parent.name == 'ol':
-            if parent.get("start") and str(parent.get("start")).isnumeric():
-                start = int(parent.get("start"))
-            else:
-                start = 1
-            bullet = '%s.' % (start + parent.index(el))
+        if parent.name == 'ol':
+            # Calculate position in ordered list
+            index = 1
+            for sibling in parent.children:
+                if sibling == el:
+                    break
+                if sibling.name == 'li':
+                    index += 1
+            prefix = ' ' * (len(str(index)) + 2)  # Proper indentation for wrapped lines
+            bullet = f'{index}. '
         else:
-            depth = -1
-            while el:
-                if el.name == 'ul':
-                    depth += 1
-                el = el.parent
+            # Default to unordered list bullet
             bullets = self.options['bullets']
-            bullet = bullets[depth % len(bullets)]
-        bullet = bullet + ' '
-        bullet_width = len(bullet)
-        bullet_indent = ' ' * bullet_width
-
-        # indent content lines by bullet width
-        def _indent_for_li(match):
-            line_content = match.group(1)
-            return bullet_indent + line_content if line_content else ''
-        text = line_with_content_re.sub(_indent_for_li, text)
-
-        # insert bullet into first-line indent whitespace
-        text = bullet + text[bullet_width:]
-
-        return '%s\n' % text
+            bullet = bullets[0] + ' '
+            prefix = '  '  # Two spaces for unordered list indentation
+    
+        # Process the text content
+        text = text.strip()
+        if not text:
+            return ''
+    
+        # Handle multi-line content with proper indentation
+        lines = text.split('\n')
+        if len(lines) > 1:
+            text = lines[0] + '\n' + '\n'.join([prefix + line for line in lines[1:]])
+    
+        return bullet + text + '\n'
 
     def convert_p(self, el, text, convert_as_inline):
         if convert_as_inline:
@@ -483,34 +497,18 @@ class MarkdownConverter(object):
         return ' ' + text.strip().replace("\n", " ") + ' |' * colspan
 
     def convert_tr(self, el, text, convert_as_inline):
-        cells = el.find_all(['td', 'th'])
-        is_headrow = (
-            all([cell.name == 'th' for cell in cells])
-            or (not el.previous_sibling and not el.parent.name == 'tbody')
-            or (not el.previous_sibling and el.parent.name == 'tbody' and len(el.parent.parent.find_all(['thead'])) < 1)
-        )
-        overline = ''
-        underline = ''
-        if is_headrow and not el.previous_sibling:
-            # first row and is headline: print headline underline
-            full_colspan = 0
-            for cell in cells:
-                if 'colspan' in cell.attrs and cell['colspan'].isdigit():
-                    full_colspan += int(cell["colspan"])
-                else:
-                    full_colspan += 1
-            underline += '| ' + ' | '.join(['---'] * full_colspan) + ' |' + '\n'
-        elif (not el.previous_sibling
-              and (el.parent.name == 'table'
-                   or (el.parent.name == 'tbody'
-                       and not el.parent.previous_sibling))):
-            # first row, not headline, and:
-            # - the parent is table or
-            # - the parent is tbody at the beginning of a table.
-            # print empty headline above this row
-            overline += '| ' + ' | '.join([''] * len(cells)) + ' |' + '\n'
-            overline += '| ' + ' | '.join(['---'] * len(cells)) + ' |' + '\n'
-        return overline + '|' + text + '\n' + underline
+        """Convert a table row to markdown"""
+        # The text already contains the processed cells with | separators
+        markdown_row = text.rstrip(' |') + '\n'
+    
+        # Check if this is the first row (header row)
+        if el.parent and el.parent.name == 'thead':
+            # Count the number of columns (number of | in the row)
+            num_columns = text.count('|')
+            # Create the separator line
+            separator = '|' + ('---|' * num_columns) + '\n'
+            return markdown_row + separator
+        return markdown_row
 
 
 def markdownify(html, **options):
