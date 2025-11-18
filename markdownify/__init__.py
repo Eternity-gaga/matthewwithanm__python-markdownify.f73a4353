@@ -34,10 +34,14 @@ def chomp(text):
     This function is used to prevent conversions like
         <b> foo</b> => ** foo**
     """
-    prefix = ' ' if text and text[0] == ' ' else ''
-    suffix = ' ' if text and text[-1] == ' ' else ''
-    text = text.strip()
-    return (prefix, suffix, text)
+    if not text:
+        return ('', '', '')
+    
+    stripped = text.strip()
+    prefix = ' ' if text.startswith(' ') and stripped else ''
+    suffix = ' ' if text.endswith(' ') and stripped else ''
+    
+    return (prefix, suffix, stripped)
 
 
 def abstract_inline_conversion(markup_fn):
@@ -119,8 +123,25 @@ class MarkdownConverter(object):
                              ' convert, but not both.')
 
     def convert(self, html):
+        """Convert the given HTML to Markdown.
+
+        Args:
+            html: The HTML string to convert.
+
+        Returns:
+            The converted Markdown string.
+        """
         soup = BeautifulSoup(html, 'html.parser')
-        return self.convert_soup(soup)
+        markdown = self.convert_soup(soup)
+    
+        # Clean up the markdown
+        markdown = all_whitespace_re.sub(' ', markdown)
+        markdown = markdown.strip()
+    
+        # Ensure proper spacing between block elements
+        markdown = newline_whitespace_re.sub('\n\n', markdown)
+    
+        return markdown
 
     def convert_soup(self, soup):
         return self.process_tag(soup, convert_as_inline=False, children_only=True)
@@ -414,26 +435,13 @@ class MarkdownConverter(object):
         return '%s\n' % text
 
     def convert_p(self, el, text, convert_as_inline):
+        """Convert a paragraph tag to markdown."""
+        text = (text or '').strip()
         if convert_as_inline:
-            return ' ' + text.strip() + ' '
-        if self.options['wrap']:
-            # Preserve newlines (and preceding whitespace) resulting
-            # from <br> tags.  Newlines in the input have already been
-            # replaced by spaces.
-            if self.options['wrap_width'] is not None:
-                lines = text.split('\n')
-                new_lines = []
-                for line in lines:
-                    line = line.lstrip()
-                    line_no_trailing = line.rstrip()
-                    trailing = line[len(line_no_trailing):]
-                    line = fill(line,
-                                width=self.options['wrap_width'],
-                                break_long_words=False,
-                                break_on_hyphens=False)
-                    new_lines.append(line + trailing)
-                text = '\n'.join(new_lines)
-        return '\n\n%s\n\n' % text if text else ''
+            return ' ' + text + ' ' if text else ''
+        if not text:
+            return '\n'
+        return '\n\n' + text + '\n\n'
 
     def convert_pre(self, el, text, convert_as_inline):
         if not text:
