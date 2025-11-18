@@ -344,15 +344,23 @@ class MarkdownConverter(object):
     convert_i = convert_em
 
     def convert_img(self, el, text, convert_as_inline):
-        alt = el.attrs.get('alt', None) or ''
-        src = el.attrs.get('src', None) or ''
-        title = el.attrs.get('title', None) or ''
-        title_part = ' "%s"' % title.replace('"', r'\"') if title else ''
-        if (convert_as_inline
-                and el.parent.name not in self.options['keep_inline_images_in']):
-            return alt
-
-        return '![%s](%s%s)' % (alt, src, title_part)
+        """Convert img tag to markdown"""
+        if el.find_parent(['pre', 'code', 'kbd', 'samp']):
+            return text
+    
+        src = el.get('src', '')
+        alt = el.get('alt', '')
+        title = el.get('title', '')
+    
+        # Escape special characters in alt text and title
+        alt = self.escape(alt) if alt else ''
+        title = self.escape(title) if title else ''
+    
+        # Construct the markdown image syntax
+        if title:
+            return '![%s](%s "%s")' % (alt, src, title)
+        else:
+            return '![%s](%s)' % (alt, src)
 
     def convert_list(self, el, text, convert_as_inline):
 
