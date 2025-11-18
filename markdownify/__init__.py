@@ -446,6 +446,7 @@ class MarkdownConverter(object):
         return '\n```%s\n%s\n```\n' % (code_language, text)
 
     def convert_script(self, el, text, convert_as_inline):
+        """Convert script tags to empty string since script content is not meant to be displayed in Markdown"""
         return ''
 
     def convert_style(self, el, text, convert_as_inline):
