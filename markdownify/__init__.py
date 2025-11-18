@@ -233,28 +233,18 @@ class MarkdownConverter(object):
             return True
 
     def escape(self, text):
-        if not text:
-            return ''
-        if self.options['escape_misc']:
-            text = re.sub(r'([\\&<`[>~=+|])', r'\\\1', text)
-            # A sequence of one or more consecutive '-', preceded and
-            # followed by whitespace or start/end of fragment, might
-            # be confused with an underline of a header, or with a
-            # list marker.
-            text = re.sub(r'(\s|^)(-+(?:\s|$))', r'\1\\\2', text)
-            # A sequence of up to six consecutive '#', preceded and
-            # followed by whitespace or start/end of fragment, might
-            # be confused with an ATX heading.
-            text = re.sub(r'(\s|^)(#{1,6}(?:\s|$))', r'\1\\\2', text)
-            # '.' or ')' preceded by up to nine digits might be
-            # confused with a list item.
-            text = re.sub(r'((?:\s|^)[0-9]{1,9})([.)](?:\s|$))', r'\1\\\2',
-                          text)
-        if self.options['escape_asterisks']:
-            text = text.replace('*', r'\*')
-        if self.options['escape_underscores']:
-            text = text.replace('_', r'\_')
-        return text
+        """Escape special Markdown characters in the given text."""
+        escaped = []
+        for char in text:
+            if self.options['escape_asterisks'] and char == '*':
+                escaped.append(r'\*')
+            elif self.options['escape_underscores'] and char == '_':
+                escaped.append(r'\_')
+            elif self.options['escape_misc'] and char in '\\`[]{}()#+-.!':
+                escaped.append('\\' + char)
+            else:
+                escaped.append(char)
+        return ''.join(escaped)
 
     def underline(self, text, pad_char):
         text = (text or '').rstrip()
