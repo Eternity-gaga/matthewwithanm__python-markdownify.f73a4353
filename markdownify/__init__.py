@@ -34,10 +34,14 @@ def chomp(text):
     This function is used to prevent conversions like
         <b> foo</b> => ** foo**
     """
-    prefix = ' ' if text and text[0] == ' ' else ''
-    suffix = ' ' if text and text[-1] == ' ' else ''
-    text = text.strip()
-    return (prefix, suffix, text)
+    if not text:
+        return ('', '', '')
+    
+    stripped = text.strip()
+    prefix = ' ' if text.startswith(' ') and stripped else ''
+    suffix = ' ' if text.endswith(' ') and stripped else ''
+    
+    return (prefix, suffix, stripped)
 
 
 def abstract_inline_conversion(markup_fn):
@@ -126,56 +130,44 @@ class MarkdownConverter(object):
         return self.process_tag(soup, convert_as_inline=False, children_only=True)
 
     def process_tag(self, node, convert_as_inline, children_only=False):
-        text = ''
+        """Process an HTML node and its children into Markdown text"""
+        if isinstance(node, Comment) or isinstance(node, Doctype):
+            return ''
 
-        # markdown headings or cells can't include
-        # block elements (elements w/newlines)
-        isHeading = html_heading_re.match(node.name) is not None
-        isCell = node.name in ['td', 'th']
-        convert_children_as_inline = convert_as_inline
+        if isinstance(node, NavigableString):
+            return self.process_text(node)
 
-        if not children_only and (isHeading or isCell):
-            convert_children_as_inline = True
+        # Only process tags that are in the convert list or not in the strip list
+        if not self.should_convert_tag(node.name):
+            return ''
 
-        # Remove whitespace-only textnodes just before, after or
-        # inside block-level elements.
-        should_remove_inside = should_remove_whitespace_inside(node)
-        for el in node.children:
-            # Only extract (remove) whitespace-only text node if any of the
-            # conditions is true:
-            # - el is the first element in its parent (block-level)
-            # - el is the last element in its parent (block-level)
-            # - el is adjacent to a block-level node
-            can_extract = (should_remove_inside and (not el.previous_sibling
-                                                     or not el.next_sibling)
-                           or should_remove_whitespace_outside(el.previous_sibling)
-                           or should_remove_whitespace_outside(el.next_sibling))
-            if (isinstance(el, NavigableString)
-                    and six.text_type(el).strip() == ''
-                    and can_extract):
-                el.extract()
+        if children_only:
+            return self._process_children(node, convert_as_inline)
 
-        # Convert the children first
-        for el in node.children:
-            if isinstance(el, Comment) or isinstance(el, Doctype):
-                continue
-            elif isinstance(el, NavigableString):
-                text += self.process_text(el)
-            else:
-                text_strip = text.rstrip('\n')
-                newlines_left = len(text) - len(text_strip)
-                next_text = self.process_tag(el, convert_children_as_inline)
-                next_text_strip = next_text.lstrip('\n')
-                newlines_right = len(next_text) - len(next_text_strip)
-                newlines = '\n' * max(newlines_left, newlines_right)
-                text = text_strip + newlines + next_text_strip
+        # Find the appropriate conversion method
+        convert_fn = getattr(self, 'convert_%s' % node.name, None)
+        if not convert_fn:
+            if node.name in ['div', 'span']:
+                return self._process_children(node, convert_as_inline)
+            return ''
 
-        if not children_only:
-            convert_fn = getattr(self, 'convert_%s' % node.name, None)
-            if convert_fn and self.should_convert_tag(node.name):
-                text = convert_fn(node, text, convert_as_inline)
+        # Process children first
+        text = self._process_children(node, convert_as_inline)
 
-        return text
+        # Apply the conversion
+        result = convert_fn(node, text, convert_as_inline)
+
+        # Handle inline conversion
+        if convert_as_inline:
+            return result.strip()
+        return result
+
+    def _process_children(self, node, convert_as_inline):
+        """Process all child nodes of the given node"""
+        return ''.join(
+            self.process_tag(child, convert_as_inline)
+            for child in node.children
+        )
 
     def process_text(self, el):
         text = six.text_type(el) or ''
@@ -283,20 +275,21 @@ class MarkdownConverter(object):
     convert_b = abstract_inline_conversion(lambda self: 2 * self.options['strong_em_symbol'])
 
     def convert_blockquote(self, el, text, convert_as_inline):
-        # handle some early-exit scenarios
-        text = (text or '').strip()
+        """Convert blockquote elements to Markdown format"""
         if convert_as_inline:
-            return ' ' + text + ' '
+            return text
+    
+        text = text.strip()
         if not text:
-            return "\n"
-
-        # indent lines with blockquote marker
-        def _indent_for_blockquote(match):
-            line_content = match.group(1)
-            return '> ' + line_content if line_content else '>'
-        text = line_with_content_re.sub(_indent_for_blockquote, text)
-
-        return '\n' + text + '\n\n'
+            return ''
+    
+        # Prefix each line with '> '
+        lines = text.split('\n')
+        quoted_lines = ['> ' + line for line in lines]
+        quoted_text = '\n'.join(quoted_lines)
+    
+        # Ensure proper spacing around blockquote
+        return '\n\n' + quoted_text + '\n\n'
 
     def convert_br(self, el, text, convert_as_inline):
         if convert_as_inline:
@@ -446,6 +439,7 @@ class MarkdownConverter(object):
         return '\n```%s\n%s\n```\n' % (code_language, text)
 
     def convert_script(self, el, text, convert_as_inline):
+        """Convert script tags to empty string since script content is not meant to be displayed in Markdown"""
         return ''
 
     def convert_style(self, el, text, convert_as_inline):
