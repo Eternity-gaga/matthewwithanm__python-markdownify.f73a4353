@@ -449,6 +449,7 @@ class MarkdownConverter(object):
         return ''
 
     def convert_style(self, el, text, convert_as_inline):
+        """Convert style tag - returns empty string as style content is not relevant in Markdown"""
         return ''
 
     convert_s = convert_del
